@@ -10,7 +10,7 @@
     canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
     .hint {
       position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
-      color: rgba(255, 255, 255, .75); font: 14px/1.2 system-ui, sans-serif;
+      color: rgba(255, 255, 255, .7); font: 14px/1.2 system-ui, sans-serif;
       pointer-events: none; user-select: none;
     }
   </style>
@@ -23,9 +23,6 @@
     const ctx = canvas.getContext('2d');
     const rockets = [];
     const particles = [];
-    const flashes = [];
-    const shockwaves = [];
-    const stars = [];
     const palette = [0, 28, 52, 120, 190, 290, 330];
     let width, height, nextLaunch = 0, lastTime = 0;
 
@@ -36,38 +33,29 @@
       canvas.width = width * scale;
       canvas.height = height * scale;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      stars.length = 0;
-      for (let i = 0; i < Math.min(180, width / 7); i++) {
-        stars.push({ x: Math.random() * width, y: Math.random() * height * .7, a: .08 + Math.random() * .42, r: Math.random() * 1.2 });
-      }
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, width, height);
     }
 
     class Rocket {
-      constructor(targetX, targetY) {
-        this.x = width * (.2 + Math.random() * .6);
-        this.y = height + 10;
+      constructor(targetX, targetY, style = 'peony') {
+        this.x = width * (.22 + Math.random() * .56);
+        this.y = height + 8;
         this.targetX = targetX;
         this.targetY = targetY;
         const distance = Math.hypot(targetX - this.x, targetY - this.y);
-        this.vx = (targetX - this.x) / distance * 4.6;
-        this.vy = (targetY - this.y) / distance * 4.6;
+        this.vx = (targetX - this.x) / distance * 4.8;
+        this.vy = (targetY - this.y) / distance * 4.8;
         this.hue = palette[(Math.random() * palette.length) | 0];
+        this.style = style;
         this.trail = [];
-        this.sparkTimer = 0;
       }
 
       update(step) {
         this.trail.push({ x: this.x, y: this.y });
-        if (this.trail.length > 32) this.trail.shift();
+        if (this.trail.length > 28) this.trail.shift();
         this.x += this.vx * step;
         this.y += this.vy * step;
-        this.sparkTimer += step;
-        if (this.sparkTimer > 1.25) {
-          this.sparkTimer = 0;
-          particles.push(new Particle(this.x, this.y, this.hue, {
-            speed: .5 + Math.random() * .9, gravity: .035, decay: .022, size: 1.4, trail: false
-          }));
-        }
         return Math.hypot(this.targetX - this.x, this.targetY - this.y) < 8;
       }
 
@@ -78,175 +66,106 @@
           ctx.beginPath();
           ctx.moveTo(this.trail[0].x, this.trail[0].y);
           this.trail.slice(1).forEach(point => ctx.lineTo(point.x, point.y));
-          ctx.strokeStyle = `hsla(${this.hue}, 100%, 65%, .32)`;
-          ctx.lineWidth = 4;
+          ctx.strokeStyle = `hsla(${this.hue}, 100%, 67%, .38)`;
+          ctx.lineWidth = 3.5;
           ctx.lineCap = 'round';
-          ctx.shadowBlur = 16;
+          ctx.shadowBlur = 14;
           ctx.shadowColor = `hsl(${this.hue}, 100%, 65%)`;
           ctx.stroke();
-          ctx.strokeStyle = 'rgba(255, 249, 220, .9)';
-          ctx.lineWidth = 1.25;
+          ctx.strokeStyle = 'rgba(255, 250, 225, .9)';
+          ctx.lineWidth = 1;
           ctx.stroke();
           ctx.restore();
         }
-        ctx.beginPath();
-        ctx.fillStyle = '#fff9dc';
-        ctx.shadowBlur = 20;
+        ctx.save();
+        ctx.fillStyle = '#fffbe6';
+        ctx.shadowBlur = 18;
         ctx.shadowColor = `hsl(${this.hue}, 100%, 70%)`;
-        ctx.arc(this.x, this.y, 2.8, 0, Math.PI * 2);
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 2.6, 0, Math.PI * 2);
         ctx.fill();
-        ctx.shadowBlur = 0;
+        ctx.restore();
       }
     }
 
     class Particle {
-      constructor(x, y, hue, options = {}) {
-        const angle = options.angle ?? Math.random() * Math.PI * 2;
-        const speed = options.speed ?? 1.6 + Math.random() * 5.8;
+      constructor(x, y, hue, angle, speed, options = {}) {
         this.x = x;
         this.y = y;
         this.vx = Math.cos(angle) * speed;
         this.vy = Math.sin(angle) * speed;
-        this.hue = hue + (Math.random() - .5) * 30;
+        this.hue = hue + (Math.random() - .5) * 18;
         this.life = 1;
-        this.decay = options.decay ?? .0045 + Math.random() * .0055;
-        this.size = options.size ?? 1.2 + Math.random() * 2.3;
-        this.gravity = options.gravity ?? .048;
+        this.decay = options.decay ?? .007 + Math.random() * .006;
+        this.gravity = options.gravity ?? .045;
         this.drag = options.drag ?? .985;
-        this.streak = options.streak ?? 1;
-        this.split = options.split ?? false;
-        this.hasSplit = false;
-        this.previousX = x;
-        this.previousY = y;
-        this.twinkle = Math.random() * Math.PI * 2;
+        this.size = options.size ?? 1 + Math.random() * 1.6;
+        this.trailLength = options.trailLength ?? 5;
+        this.trail = [];
       }
 
       update(step) {
-        this.previousX = this.x;
-        this.previousY = this.y;
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > this.trailLength) this.trail.shift();
         this.x += this.vx * step;
         this.y += this.vy * step;
         this.vx *= Math.pow(this.drag, step);
         this.vy = this.vy * Math.pow(this.drag, step) + this.gravity * step;
         this.life -= this.decay * step;
-        this.twinkle += .2 * step;
-        if (this.split && !this.hasSplit && this.life < .52) {
-          this.hasSplit = true;
-          for (let i = 0; i < 7; i++) {
-            particles.push(new Particle(this.x, this.y, this.hue, {
-              speed: .8 + Math.random() * 2.1, gravity: .04, decay: .018 + Math.random() * .008,
-              size: .7 + Math.random(), streak: .65
-            }));
-          }
-        }
         return this.life <= 0;
       }
 
       draw() {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const speed = Math.max(.01, Math.hypot(this.vx, this.vy));
-        const tail = Math.min(34, Math.max(5, speed * 3.8 * this.streak));
-        const tailX = this.x - this.vx / speed * tail;
-        const tailY = this.y - this.vy / speed * tail;
-        const brightness = Math.pow(this.life, .35);
-        const trail = ctx.createLinearGradient(tailX, tailY, this.x, this.y);
-        trail.addColorStop(0, `hsla(${this.hue}, 100%, 52%, 0)`);
-        trail.addColorStop(.55, `hsla(${this.hue}, 100%, 58%, ${brightness * .28})`);
-        trail.addColorStop(1, `hsla(${this.hue}, 100%, 83%, ${brightness})`);
-        ctx.beginPath();
-        ctx.moveTo(tailX, tailY);
-        ctx.lineTo(this.x, this.y);
-        ctx.strokeStyle = trail;
-        ctx.lineWidth = Math.max(.5, this.size * brightness * 1.55);
-        ctx.lineCap = 'round';
-        ctx.shadowBlur = 11;
+        if (this.trail.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(this.trail[0].x, this.trail[0].y);
+          this.trail.slice(1).forEach(point => ctx.lineTo(point.x, point.y));
+          ctx.strokeStyle = `hsla(${this.hue}, 100%, 68%, ${this.life * .42})`;
+          ctx.lineWidth = Math.max(.5, this.size * this.life);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
+        ctx.fillStyle = `hsla(${this.hue}, 100%, 74%, ${this.life})`;
+        ctx.shadowBlur = 10;
         ctx.shadowColor = `hsl(${this.hue}, 100%, 65%)`;
-        ctx.stroke();
         ctx.beginPath();
-        const flicker = .72 + Math.sin(this.twinkle) * .28;
-        ctx.fillStyle = `hsla(${this.hue}, 100%, 94%, ${this.life * flicker})`;
-        ctx.shadowBlur = 16;
-        ctx.arc(this.x, this.y, Math.max(.45, this.size * brightness), 0, Math.PI * 2);
+        ctx.arc(this.x, this.y, Math.max(.45, this.size * this.life), 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
     }
 
-    function launch(x = width * (.2 + Math.random() * .6), y = height * (.12 + Math.random() * .42)) {
-      rockets.push(new Rocket(x, Math.max(70, y)));
+    function launch(x, y, style) {
+      rockets.push(new Rocket(x, Math.max(80, y), style));
     }
 
     function explode(rocket) {
-      const type = ['peony', 'willow', 'chrysanthemum'][(Math.random() * 3) | 0];
-      const amount = type === 'willow' ? 105 : 135 + (Math.random() * 30 | 0);
-      flashes.push({ x: rocket.x, y: rocket.y, hue: rocket.hue, life: 1 });
-      shockwaves.push({ x: rocket.x, y: rocket.y, hue: rocket.hue, life: 1 });
+      const willow = rocket.style === 'willow';
+      const amount = willow ? 92 : 88 + (Math.random() * 20 | 0);
       for (let i = 0; i < amount; i++) {
-        const angle = Math.PI * 2 * i / amount + (Math.random() - .5) * .075;
-        const willow = type === 'willow';
-        particles.push(new Particle(rocket.x, rocket.y, rocket.hue, {
-          angle,
-          speed: willow ? 1.7 + Math.random() * 3.9 : 2.6 + Math.random() * 5.6,
-          gravity: willow ? .067 : .045,
-          drag: willow ? .992 : .984,
-          decay: willow ? .0035 + Math.random() * .0035 : .0045 + Math.random() * .005,
-          size: willow ? 1.4 + Math.random() * 1.7 : 1.2 + Math.random() * 1.9,
-          streak: willow ? 1.6 : 1,
-          split: type === 'chrysanthemum' && Math.random() < .09
-        }));
+        const angle = Math.PI * 2 * i / amount + (Math.random() - .5) * .09;
+        particles.push(new Particle(rocket.x, rocket.y, rocket.hue, angle,
+          willow ? 1.7 + Math.random() * 3.7 : 2.1 + Math.random() * 5,
+          willow
+            ? { gravity: .07, drag: .992, decay: .0038 + Math.random() * .0035, size: 1.3 + Math.random() * 1.4, trailLength: 9 }
+            : undefined
+        ));
       }
-      for (let i = 0; i < 26; i++) {
-        particles.push(new Particle(rocket.x, rocket.y, 48, {
-          speed: .9 + Math.random() * 2.8, gravity: .052, drag: .99,
-          decay: .007 + Math.random() * .004, size: .8 + Math.random() * 1.2, streak: 1.25
-        }));
-      }
+    }
+
+    function launchPair(x = width * (.25 + Math.random() * .5), y = height * (.16 + Math.random() * .35)) {
+      const spacing = 70 + Math.random() * 75;
+      launch(Math.max(60, x - spacing), y + Math.random() * 45, 'peony');
+      launch(Math.min(width - 60, x + spacing), y, 'willow');
     }
 
     function animate(time) {
       const step = Math.min(2, ((time - lastTime) / 1000 || 1 / 60) * 60);
       lastTime = time;
-      ctx.fillStyle = 'rgba(2, 6, 23, .13)';
+      ctx.fillStyle = 'rgba(2, 6, 23, .18)';
       ctx.fillRect(0, 0, width, height);
-      ctx.fillStyle = 'rgba(255, 255, 255, .24)';
-      stars.forEach(star => {
-        ctx.globalAlpha = star.a * (.65 + Math.sin(time / 850 + star.x) * .35);
-        ctx.fillRect(star.x, star.y, star.r, star.r);
-      });
-      ctx.globalAlpha = 1;
-
-      for (let i = shockwaves.length - 1; i >= 0; i--) {
-        const wave = shockwaves[i];
-        const progress = 1 - wave.life;
-        const radius = 14 + progress * 155;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.beginPath();
-        ctx.arc(wave.x, wave.y, radius, 0, Math.PI * 2);
-        ctx.strokeStyle = `hsla(${wave.hue}, 100%, 72%, ${wave.life * .28})`;
-        ctx.lineWidth = 1.5 + wave.life * 2;
-        ctx.shadowBlur = 12;
-        ctx.shadowColor = `hsl(${wave.hue}, 100%, 65%)`;
-        ctx.stroke();
-        ctx.restore();
-        wave.life -= .045 * step;
-        if (wave.life <= 0) shockwaves.splice(i, 1);
-      }
-
-      for (let i = flashes.length - 1; i >= 0; i--) {
-        const flash = flashes[i];
-        const radius = 10 + (1 - flash.life) * 82;
-        const glow = ctx.createRadialGradient(flash.x, flash.y, 0, flash.x, flash.y, radius);
-        glow.addColorStop(0, `hsla(${flash.hue}, 100%, 92%, ${flash.life * .7})`);
-        glow.addColorStop(1, `hsla(${flash.hue}, 100%, 55%, 0)`);
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(flash.x, flash.y, radius, 0, Math.PI * 2);
-        ctx.fill();
-        flash.life -= .055 * step;
-        if (flash.life <= 0) flashes.splice(i, 1);
-      }
 
       for (let i = rockets.length - 1; i >= 0; i--) {
         const rocket = rockets[i];
@@ -263,23 +182,16 @@
         if (particle.update(step)) particles.splice(i, 1);
       }
 
-      if (time >= nextLaunch) {
-        const count = 1 + (Math.random() * 2 | 0);
-        for (let i = 0; i < count; i++) {
-          const x = width * (.1 + Math.random() * .8);
-          const y = height * (.1 + Math.random() * .46);
-          launch(x, y);
-        }
-        nextLaunch = time + 1100 + Math.random() * 300;
+      if (time >= nextLaunch && rockets.length === 0) {
+        launchPair();
+        nextLaunch = time + 2200 + Math.random() * 500;
       }
       requestAnimationFrame(animate);
     }
 
     addEventListener('resize', resize);
-    canvas.addEventListener('pointerdown', event => launch(event.clientX, event.clientY));
+    canvas.addEventListener('pointerdown', event => launchPair(event.clientX, event.clientY));
     resize();
-    ctx.fillStyle = '#020617';
-    ctx.fillRect(0, 0, width, height);
     requestAnimationFrame(animate);
   </script>
 </body>
